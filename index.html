@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Interactive CPU scheduling simulator: FCFS, SJF and Round Robin with Gantt chart, ready queue and performance metrics.">
+  <title>CPU Scheduling Simulator</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <!-- 1. HEADER -->
+  <header class="app-header">
+    <div class="container">
+      <p class="eyebrow">Operating Systems · Short-term scheduler</p>
+      <h1>CPU Scheduling Simulator</h1>
+      <p class="lead">
+        Watch how an operating system decides which process gets the CPU next. Enter processes,
+        pick an algorithm, then run or step through the schedule and see the Gantt chart,
+        ready queue and performance metrics build from the same simulation.
+      </p>
+      <ul class="chips" aria-label="Model assumptions">
+        <li>FCFS</li>
+        <li>SJF (non-preemptive)</li>
+        <li>Round Robin</li>
+        <li>1 CPU core</li>
+        <li>No I/O · zero switch overhead</li>
+      </ul>
+    </div>
+  </header>
+
+  <main id="main" class="container">
+
+    <!-- 2. PROCESS INPUT -->
+    <section class="card" aria-labelledby="h-input">
+      <h2 id="h-input"><span class="step-no" aria-hidden="true">1</span> Processes</h2>
+
+      <div class="grid-2">
+        <form id="process-form" novalidate aria-label="Add a process">
+          <h3>Add a process</h3>
+          <div class="fields">
+            <div class="field">
+              <label for="pid">Process ID</label>
+              <input id="pid" type="text" maxlength="12" autocomplete="off" placeholder="P1">
+            </div>
+            <div class="field">
+              <label for="arrival">Arrival time</label>
+              <input id="arrival" type="text" inputmode="numeric" autocomplete="off" placeholder="0">
+            </div>
+            <div class="field">
+              <label for="burst">CPU burst time</label>
+              <input id="burst" type="text" inputmode="numeric" autocomplete="off" placeholder="5">
+            </div>
+          </div>
+          <p class="hint">Times are whole numbers. Arrival ≥ 0, burst ≥ 1. IDs must be unique.</p>
+          <button id="add-btn" type="submit" class="btn btn-primary">+ Add process</button>
+        </form>
+
+        <div id="csv-drop" class="csv-box">
+          <h3>Import or generate</h3>
+          <p class="hint">
+            CSV columns: <code>Process ID,Arrival Time,CPU Burst Time</code>. Drop a file here or use the button.
+            Importing replaces the current list.
+          </p>
+          <div class="btn-row">
+            <input id="csv-file" class="visually-hidden" type="file" accept=".csv,text/csv,text/plain">
+            <label for="csv-file" class="btn">⬆ Upload CSV</label>
+            <button id="sample-csv-btn" type="button" class="btn">⬇ Download sample CSV</button>
+            <button id="load-sample-btn" type="button" class="btn">Load sample processes</button>
+            <button id="random-btn" type="button" class="btn">🎲 Random set</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="input-msg" class="message" hidden></div>
+
+      <div class="table-head">
+        <h3>Process list</h3>
+        <span id="process-count" class="pill">0 processes</span>
+      </div>
+      <div class="table-wrap">
+        <table id="process-table">
+          <caption class="visually-hidden">Processes to be scheduled, in original input order</caption>
+          <thead>
+            <tr>
+              <th scope="col">#</th>
+              <th scope="col">Process ID</th>
+              <th scope="col">Arrival time</th>
+              <th scope="col">CPU burst time</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="process-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 3. CONFIGURATION AND CONTROLS -->
+    <section class="card" aria-labelledby="h-config">
+      <h2 id="h-config"><span class="step-no" aria-hidden="true">2</span> Algorithm and controls</h2>
+
+      <div class="config-row">
+        <div class="field">
+          <label for="algorithm">Scheduling algorithm</label>
+          <select id="algorithm">
+            <option value="FCFS">FCFS: First-Come, First-Served (non-preemptive)</option>
+            <option value="SJF">SJF: Shortest Job First (non-preemptive)</option>
+            <option value="RR">Round Robin (preemptive)</option>
+          </select>
+        </div>
+        <div id="quantum-field" class="field" hidden>
+          <label for="quantum">Time quantum</label>
+          <input id="quantum" type="text" inputmode="numeric" value="2" autocomplete="off" aria-describedby="quantum-msg">
+          <div id="quantum-msg" class="message" hidden></div>
+        </div>
+      </div>
+
+      <div class="controls" role="group" aria-label="Simulation controls">
+        <button id="run-btn" type="button" class="btn btn-primary">⚡ Run Simulation</button>
+        <button id="back-btn" type="button" class="btn" disabled>◀ Back</button>
+        <button id="step-btn" type="button" class="btn">Step ▶</button>
+        <button id="play-btn" type="button" class="btn">▶ Play</button>
+        <div class="speed">
+          <label for="speed">Speed</label>
+          <input id="speed" type="range" min="1" max="10" step="1" value="4">
+          <output id="speed-label" for="speed">4x</output>
+        </div>
+        <span class="spacer"></span>
+        <button id="reset-btn" type="button" class="btn" disabled>↺ Reset</button>
+        <button id="clear-btn" type="button" class="btn btn-danger" disabled>🗑 Clear all</button>
+      </div>
+
+      <div class="progress-line" aria-live="polite">
+        <span id="step-counter" class="pill">Not started</span>
+        <span id="clock" class="pill pill-clock">t = 0</span>
+      </div>
+      <div id="sim-status" class="message" hidden></div>
+    </section>
+
+    <!-- 4. VISUALIZATION -->
+    <section class="card" aria-labelledby="h-viz">
+      <h2 id="h-viz"><span class="step-no" aria-hidden="true">3</span> Gantt chart and ready queue</h2>
+
+      <div id="gantt" class="gantt-scroll" tabindex="-1"></div>
+      <p id="gantt-text" class="visually-hidden"></p>
+      <div id="gantt-legend" class="legend" aria-label="Chart legend"></div>
+
+      <div class="viz-grid">
+        <div class="panel">
+          <h3>CPU (running process)</h3>
+          <div id="cpu-box"></div>
+          <h3 class="spaced">Ready queue</h3>
+          <p id="queue-caption" class="muted small"></p>
+          <div id="queue-box" class="queue"></div>
+        </div>
+
+        <div class="panel" aria-live="polite">
+          <h3 id="explain-title">Scheduler explanation</h3>
+          <div id="explain-body" class="explain"></div>
+        </div>
+
+        <div class="panel">
+          <h3>Step log</h3>
+          <ol id="log-list" class="log"></ol>
+        </div>
+      </div>
+
+      <h3 class="spaced">Process states</h3>
+      <div id="state-grid" class="state-grid"></div>
+    </section>
+
+    <!-- 5. RESULTS -->
+    <section class="card" aria-labelledby="h-results">
+      <h2 id="h-results"><span class="step-no" aria-hidden="true">4</span> Performance metrics</h2>
+
+      <div id="metric-cards" class="metrics"></div>
+      <div id="verify-msg" class="message" hidden></div>
+
+      <div class="table-wrap">
+        <table id="results-table">
+          <caption class="visually-hidden">Per-process results</caption>
+          <thead>
+            <tr>
+              <th scope="col">Process</th>
+              <th scope="col">Arrival (AT)</th>
+              <th scope="col">Burst (BT)</th>
+              <th scope="col">First start</th>
+              <th scope="col">Completion (CT)</th>
+              <th scope="col">Turnaround (TAT)</th>
+              <th scope="col">Waiting (WT)</th>
+              <th scope="col">Response (RT)</th>
+            </tr>
+          </thead>
+          <tbody id="results-body"></tbody>
+          <tfoot id="results-foot"></tfoot>
+        </table>
+      </div>
+    </section>
+
+    <!-- 6. LEARN -->
+    <section class="card" aria-labelledby="h-learn">
+      <h2 id="h-learn"><span class="step-no" aria-hidden="true">5</span> How it works</h2>
+
+      <div class="learn-grid">
+        <article class="learn-card" data-algo="FCFS">
+          <h3>FCFS</h3>
+          <p>Non-preemptive. The ready process that arrived first runs until it finishes. Simple and fair in arrival order, but a long job at the front makes everything behind it wait (the <em>convoy effect</em>).</p>
+          <p class="small muted">Ties: original input order.</p>
+        </article>
+        <article class="learn-card" data-algo="SJF">
+          <h3>SJF (non-preemptive)</h3>
+          <p>Whenever the CPU becomes free, pick the ready process with the shortest burst. It gives the lowest average waiting time of any non-preemptive policy, but long jobs can starve.</p>
+          <p class="small muted">Ties: earlier arrival, then input order.</p>
+        </article>
+        <article class="learn-card" data-algo="RR">
+          <h3>Round Robin</h3>
+          <p>Preemptive. Each process runs for at most one time quantum. If it is not finished, it goes to the back of the ready queue. Good response time; a tiny quantum means many switches, a huge one behaves like FCFS.</p>
+          <p class="small muted">Ties: processes arriving at the same instant a quantum ends are queued <strong>before</strong> the preempted process.</p>
+        </article>
+      </div>
+
+      <h3 class="spaced">Formulas</h3>
+      <div class="table-wrap">
+        <table class="formula-table">
+          <thead>
+            <tr><th scope="col">Metric</th><th scope="col">Formula</th><th scope="col">Meaning</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Completion time (CT)</th><td><code>time the process finishes</code></td><td>When its last unit of work ends.</td></tr>
+            <tr><th scope="row">Turnaround time (TAT)</th><td><code>CT − AT</code></td><td>Total time from arrival to completion.</td></tr>
+            <tr><th scope="row">Waiting time (WT)</th><td><code>TAT − BT</code></td><td>Time spent ready but not running.</td></tr>
+            <tr><th scope="row">Response time (RT)</th><td><code>first CPU start − AT</code></td><td>How long until the process first gets the CPU.</td></tr>
+            <tr><th scope="row">CPU utilization</th><td><code>busy time ÷ elapsed time × 100</code></td><td>Share of the timeline the CPU was working.</td></tr>
+            <tr><th scope="row">Throughput</th><td><code>completed processes ÷ elapsed time</code></td><td>Processes finished per time unit.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="spaced">Assumptions</h3>
+      <ul class="plain-list">
+        <li>One CPU core, no I/O blocking, and zero context-switch overhead.</li>
+        <li>All times are whole numbers. The timeline always starts at t = 0, so an initial gap before the first arrival counts as CPU idle time.</li>
+        <li>Elapsed time is the moment the last process completes.</li>
+        <li>Simultaneous arrivals are always ordered by their original input order.</li>
+      </ul>
+
+      <h3 class="spaced">Reading the chart</h3>
+      <ul class="plain-list">
+        <li>Each coloured block is one stretch of CPU time; its width is proportional to its duration.</li>
+        <li>Hatched grey blocks are CPU idle time. <strong>▼</strong> marks a preemption and <strong>✓</strong> marks a completion.</li>
+        <li>Hover over, or tab to, any block for details such as remaining burst and why the slice ended.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <div class="container">CPU Scheduling Simulator · HTML, CSS and vanilla JavaScript · runs entirely in your browser</div>
+  </footer>
+
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  <script src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+Process ID,Arrival Time,CPU Burst Time
+P1,2,5
+P2,2,3
+P3,4,3
+P4,6,1
+P5,20,4
+P6,20,2
